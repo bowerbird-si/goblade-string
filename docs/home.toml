@@ -1,0 +1,41 @@
+tagline = "Blade templates from strings and model fields with a separate restricted engine for author templates"
+lead = "A Go implementation of wpb/string-blade-compiler and flynsarmy/db-blade-compiler, checked against PHP-generated fixtures. Render trusted strings and model fields with goblade or render author templates under its fixed restricted policy."
+install = "go get github.com/bowerbird-si/goblade-string"
+
+[[feature]]
+title = "Strings and model fields"
+text = "Render source held in a Go string or in a field exposed by a model. Trusted templates can use layouts, components, and registered directives."
+
+[[feature]]
+title = "Restricted author templates"
+text = "Render over explicit JSON-shaped data with escaped echoes and a fixed language policy."
+
+[[feature]]
+title = "Bounded program reuse"
+text = "Set the trusted cache's size and TTL. Model entries use the row's timestamp and both engines verify source content."
+
+[[feature]]
+title = "Laravel for Go"
+text = "Resolve an app's rendering services from context and return HTML responses from routes."
+
+[[example]]
+title = "Render a trusted string"
+lang = "go"
+code = '''
+blade, err := stringblade.New()
+if err != nil {
+	return err
+}
+html, err := blade.RenderStr("Hello {{ name }}", map[string]any{"name": "<visitor>"})
+'''
+
+[[example]]
+title = "Render an author's greeting"
+lang = "go"
+code = '''
+blade, err := stringblade.NewRestricted()
+if err != nil {
+	return err
+}
+html, err := blade.RenderScoped("audience-7", "Hello {{ name }}", map[string]any{"name": "<visitor>"})
+'''

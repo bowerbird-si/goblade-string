@@ -11,6 +11,7 @@ matching one before you start:
 | Port an ability, build order, tandem ports | `port-package` |
 | Conformance cases, fixtures, `parity.toml` | `php-parity` |
 | A new release of wpb/string-blade-compiler | `track-upstream` |
+| `laravel/` | Laravel for Go registration and response helpers |
 | `docs/` | `package-docs` |
 | The README, badges, claims | `readme` |
 | Version bumps, changelog, deprecations | `versioning` |
@@ -40,7 +41,8 @@ matching one before you start:
 
 | Path | What |
 | --- | --- |
-| `*.go` | The package `gobladestring` |
+| `*.go` | The package `stringblade` |
+| `laravel/` | Laravel for Go registration and response helpers |
 | `docs/` | User documentation, published on oss.bowerbird.si |
 | `design/` | Specs, decisions, threat model |
 | `testdata/conformance/` | The shared PHP fixtures, copied from their owner |

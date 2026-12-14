@@ -17,608 +17,767 @@ source = "github.com/bowerbird-si/oxblade-string@b8bf4b271b9814496d07816ba144142
 path = "testdata/conformance"
 
 [parity]
-level = "partial"
+level = "full"
 verified = 2026-12-14
 
-# The ability rows come from the owner: `scripts/kit parity sync` adds them as planned rows. Set each
-# row's status and tests for this port; the ids stay the owner's.
+# Ability IDs come from the Rust fixture owner. Case references are replayed by TestConformance.
 
 [[ability]]
 id = "string.render"
 upstream = "wpb/string-blade-compiler: view(['template' => …], $data)->render()"
-status = "planned"
+status = "covered"
 core = true
+tests = ["testdata/cases/string.json#string.render"]
 
 [[ability]]
 id = "string.options.cache-key"
 upstream = "wpb/string-blade-compiler: ['cache_key' => …]; md5($template) when absent"
-status = "planned"
+status = "covered"
 core = true
+tests = ["testdata/cases/string.json#string.options.cache-key", "testdata/cases/string.json#string.options.cache-key-zero-template", "testdata/cases/string.json#string.options.cache-key-empty"]
 
 [[ability]]
 id = "string.options.ttl"
 upstream = "wpb/string-blade-compiler: ['secondsTemplateCacheExpires' => …]; 0 recompiles every time"
-status = "planned"
+status = "diverged"
 core = true
+reason = "Go takes a time.Duration. A reused key with edited content renders the new source even during the TTL."
+tests = ["testdata/cases/string.json#string.options.ttl-expired", "testdata/cases/string.json#string.options.ttl-zero", "testdata/cases/string.json#string.options.ttl-fresh", "testdata/cases/string.json#string.options.ttl-nonnumeric", "testdata/cases/string.json#string.options.ttl-numeric-string"]
 
 [[ability]]
 id = "string.options.ref-key"
 upstream = "wpb/string-blade-compiler: ['templateRefKey' => …] is written into the compiled file"
-status = "planned"
+status = "diverged"
 core = false
+reason = "Nothing is written to disk, so the reference key cannot be written into a compiled file. It names the template in error messages instead."
+tests = ["testdata/cases/string.json#string.options.ref-key"]
 
 [[ability]]
 id = "string.config.cache-timeout"
 upstream = "wpb/string-blade-compiler: config('blade.secondsTemplateCacheExpires'), env STRING_BLADE_CACHE_TIMEOUT, default 300"
-status = "planned"
+status = "covered"
 core = true
+tests = ["testdata/cases/string.json#string.config.cache-timeout-default", "testdata/cases/string.json#string.config.cache-timeout-env", "testdata/cases/string.json#string.config.cache-timeout-null", "laravel/package_test.go::TestLaravelPackage"]
 
 [[ability]]
 id = "string.config.autoload-directives"
 upstream = "wpb/string-blade-compiler: config('blade.autoload_custom_directives'), env STRING_BLADE_AUTOLOAD"
-status = "planned"
+status = "diverged"
 core = false
+reason = "Install custom directives explicitly with goblade.WithDirectiveFunc."
+tests = ["testdata/cases/string.json#string.config.autoload-directives-default", "testdata/cases/string.json#string.config.autoload-directives-enabled"]
 
 [[ability]]
 id = "string.data.merge"
 upstream = "wpb/string-blade-compiler: $data over $mergeData"
-status = "planned"
+status = "covered"
 core = false
+tests = ["testdata/cases/string.json#string.data.merge"]
 
 [[ability]]
 id = "string.data.shared"
 upstream = "wpb/string-blade-compiler: the view factory's shared data is in scope"
-status = "planned"
+status = "covered"
 core = false
+tests = ["testdata/cases/string.json#string.data.shared"]
 
 [[ability]]
 id = "string.data.renderables"
 upstream = "wpb/string-blade-compiler: a Renderable in the data is rendered, then escaped"
-status = "planned"
+status = "diverged"
 core = false
+reason = "Render the nested source in Go and pass its text or declare the result with goblade.TrustedHTML."
+tests = ["testdata/cases/string.json#string.data.renderables"]
 
 [[ability]]
 id = "string.view.with"
 upstream = "wpb/string-blade-compiler: with(), withFoo() on the view"
-status = "planned"
+status = "diverged"
 core = false
+reason = "Fill the Go view-data map before calling the renderer."
+tests = ["testdata/cases/string.json#string.view.with", "testdata/cases/string.json#string.view.with-errors"]
 
 [[ability]]
 id = "string.view.array-access"
 upstream = "wpb/string-blade-compiler: ArrayAccess on the view"
-status = "planned"
+status = "diverged"
 core = false
+reason = "Set and remove Go map entries before rendering."
+tests = ["testdata/cases/string.json#string.view.array-access"]
 
 [[ability]]
 id = "string.view.name"
 upstream = "wpb/string-blade-compiler: name() and getName(): md5($template), or StringViewTemplate for a null template"
-status = "planned"
+status = "diverged"
 core = false
+reason = "Templates are always non-null strings; content-derived names match `md5($template)` for both nonempty and empty strings."
+tests = ["testdata/cases/string.json#string.view.name-nonempty", "testdata/cases/string.json#string.view.name-empty", "testdata/cases/string.json#string.view.name-omitted", "testdata/cases/string.json#string.view.name-null"]
 
 [[ability]]
 id = "string.view.get-data"
 upstream = "wpb/string-blade-compiler: getData() returns the view's data"
-status = "planned"
+status = "diverged"
 core = false
+reason = "The caller owns the map and supplies it to the renderer with merge options."
+tests = ["testdata/cases/string.json#string.view.get-data"]
 
 [[ability]]
 id = "string.view.magic-call"
 upstream = "wpb/string-blade-compiler: __call, a BadMethodCallException for an unknown method"
-status = "planned"
+status = "diverged"
 core = false
+reason = "The package uses typed Go methods and has no PHP view magic dispatch."
+tests = ["testdata/cases/string.json#string.view.magic-call"]
 
 [[ability]]
 id = "string.view.to-string"
 upstream = "wpb/string-blade-compiler: (string) $view output compared with StringBlade::render"
-status = "planned"
+status = "covered"
 core = false
+tests = ["testdata/cases/string.json#string.view.to-string"]
 
 [[ability]]
 id = "string.composers"
 upstream = "wpb/string-blade-compiler: creators and composers whose pattern matches the view's name"
-status = "planned"
+status = "covered"
 core = false
+tests = ["testdata/cases/string.json#string.composers", "testdata/cases/string.json#string.composers-null-template"]
 
 [[ability]]
 id = "string.includes"
 upstream = "wpb/string-blade-compiler: @include, @extends and @each through the application's view finder"
-status = "planned"
+status = "covered"
 core = true
+tests = ["testdata/cases/string.json#string.includes"]
 
 [[ability]]
 id = "string.finder-namespaces"
 upstream = "wpb/string-blade-compiler: render a namespaced include after the application's finder is configured"
-status = "planned"
+status = "diverged"
 core = false
+reason = "Namespaced views resolve through the application-supplied loader. PHP factory initialization failures have no equivalent."
+tests = ["testdata/cases/string.json#string.finder-namespaces-after-registration", "testdata/cases/string.json#string.finder-namespaces-resolved-factory", "testdata/cases/string.json#string.finder-namespaces-recreated-factory"]
 
 [[ability]]
 id = "string.custom-directives"
 upstream = "wpb/string-blade-compiler: StringBlade::directive() on the string compiler"
-status = "planned"
+status = "covered"
 core = false
+tests = ["testdata/cases/string.json#string.custom-directives"]
 
 [[ability]]
 id = "string.custom-conditions"
 upstream = "wpb/string-blade-compiler: render a condition registered on both PHP compilers"
-status = "planned"
+status = "covered"
 core = false
+tests = ["testdata/cases/string.json#string.custom-conditions-both", "testdata/cases/string.json#string.custom-conditions-string-only"]
 
 [[ability]]
 id = "string.custom-components"
 upstream = "wpb/string-blade-compiler: components on the string compiler"
-status = "planned"
+status = "covered"
 core = false
+tests = ["testdata/cases/string.json#string.custom-components"]
 
 [[ability]]
 id = "string.compiler.extend"
 upstream = "wpb/string-blade-compiler: StringBlade::extend() and the compiler's other source hooks"
-status = "planned"
+status = "covered"
 core = false
+tests = ["testdata/cases/string.json#string.compiler.extend"]
 
 [[ability]]
 id = "string.helpers"
 upstream = "wpb/string-blade-compiler: any PHP function in a template"
-status = "planned"
+status = "diverged"
 core = false
+reason = "Bind trusted Go functions as view data. PHP functions are not callable as PHP."
+tests = ["testdata/cases/string.json#string.helpers"]
 
 [[ability]]
 id = "string.force-recompile"
 upstream = "wpb/string-blade-compiler: setForceTemplateRecompile(true)"
-status = "planned"
+status = "covered"
 core = false
+tests = ["testdata/cases/string.json#string.force-recompile"]
 
 [[ability]]
 id = "string.compiler.compile-string"
 upstream = "wpb/string-blade-compiler: compileString() returns compiled PHP"
-status = "planned"
+status = "diverged"
 core = false
+reason = "The engine compiles to a program it runs itself. There is no PHP to return."
+tests = ["testdata/cases/string.json#string.compiler.compile-string"]
 
 [[ability]]
 id = "string.compiler.compile"
 upstream = "wpb/string-blade-compiler: compile($viewData) writes the compiled file"
-status = "planned"
+status = "diverged"
 core = false
+reason = "Nothing is written to disk. Compiled templates are held in memory, under the cache key."
+tests = ["testdata/cases/string.json#string.compiler.compile", "testdata/cases/string.json#string.compiler.compile-string"]
 
 [[ability]]
 id = "string.compiler.set-view-data"
 upstream = "wpb/string-blade-compiler: setViewData() and compile() with the stored data"
-status = "planned"
+status = "diverged"
 core = false
+reason = "The template is an argument of each render; the engine stores no view data."
+tests = ["testdata/cases/string.json#string.compiler.set-view-data"]
 
 [[ability]]
 id = "string.compiler.path"
 upstream = "wpb/string-blade-compiler: getCompiledPath(), setPath(), getPath(): sha1(cache_key).php"
-status = "planned"
+status = "diverged"
 core = false
+reason = "EffectiveCacheKey reports a PHP-compatible display key. Programs have no filesystem path."
+tests = ["testdata/cases/string.json#string.compiler.path-explicit", "testdata/cases/string.json#string.compiler.path-random"]
 
 [[ability]]
 id = "string.compiler.is-expired"
 upstream = "wpb/string-blade-compiler: isExpired($viewData)"
-status = "planned"
+status = "diverged"
 core = false
+reason = "Cache expiry is applied internally. The tests observe compile activity using Stats."
+tests = ["testdata/cases/string.json#string.compiler.is-expired-fresh", "testdata/cases/string.json#string.compiler.is-expired-old", "testdata/cases/string.json#string.compiler.is-expired-missing", "testdata/cases/string.json#string.compiler.is-expired-zero", "testdata/cases/string.json#string.compiler.is-expired-forced", "testdata/cases/string.json#string.compiler.is-expired-compiler-default"]
 
 [[ability]]
 id = "string.compiler.echo-format"
 upstream = "wpb/string-blade-compiler: setEchoFormat()"
-status = "planned"
+status = "diverged"
 core = false
+reason = "Use a Go expression or an echo source transform. Escaped output keeps goblade escaping."
+tests = ["testdata/cases/string.json#string.compiler.echo-format"]
 
 [[ability]]
 id = "string.compiler.custom-tags"
 upstream = "wpb/string-blade-compiler: setRawTags(), setContentTags(), setEscapeTags() (deprecated)"
-status = "planned"
+status = "diverged"
 core = false
+reason = "Goblade uses fixed delimiters. A registered precompiler can translate application-specific syntax."
+tests = ["testdata/cases/string.json#string.compiler.custom-tags"]
 
 [[ability]]
 id = "string.engine.get"
 upstream = "wpb/string-blade-compiler: CompilerEngine::get($path, $data)"
-status = "planned"
+status = "covered"
 core = false
+tests = ["testdata/cases/string.json#string.engine.get"]
 
 [[ability]]
 id = "string.engine.delete-after-render"
 upstream = "wpb/string-blade-compiler: deleteViewCacheAfterRender and its setter (unused upstream)"
-status = "planned"
+status = "diverged"
 core = false
+reason = "Nothing is written to disk, so there is no file to delete."
+tests = ["testdata/cases/string.json#string.engine.delete-after-render"]
 
 [[ability]]
 id = "string.provider"
 upstream = "wpb/string-blade-compiler: StringBladeServiceProvider::register()"
-status = "planned"
+status = "covered"
 core = false
+tests = ["testdata/cases/string.json#string.provider", "laravel/package_test.go::TestLaravelPackage"]
 
 [[ability]]
 id = "string.provider.bindings"
 upstream = "wpb/string-blade-compiler: rebinds view, view.finder, blade.compiler and view.engine.resolver"
-status = "planned"
+status = "diverged"
 core = false
+reason = "The engine is its own service. It does not replace the framework's view factory or file compiler."
+tests = ["testdata/cases/string.json#string.provider.bindings"]
 
 [[ability]]
 id = "string.provider.engine-resolver"
 upstream = "wpb/string-blade-compiler: getEngineFromStringKey(), flushState(), flushStateIfDoneRendering()"
-status = "planned"
+status = "diverged"
 core = false
+reason = "Laravel package registration exposes a typed renderer service, without PHP engine names or a resolver."
+tests = ["testdata/cases/string.json#string.provider.engine-resolver-resolved", "testdata/cases/string.json#string.provider.engine-resolver-missing"]
 
 [[ability]]
 id = "string.provider.provides"
 upstream = "wpb/string-blade-compiler: provides()"
-status = "planned"
+status = "diverged"
 core = false
+reason = "The provider is never deferred, so it does not list the services it provides."
+tests = ["testdata/cases/string.json#string.provider.provides"]
 
 [[ability]]
 id = "string.file-compiler.force"
 upstream = "wpb/string-blade-compiler: the file compiler's isExpired() honours the force switch"
-status = "planned"
+status = "diverged"
 core = false
+reason = "SetForceRecompile controls inline string templates. File view compilation is owned by the application engine."
+tests = ["testdata/cases/string.json#string.file-compiler.force-direct", "testdata/cases/string.json#string.file-compiler.force-binding"]
 
 [[ability]]
 id = "string.facade"
 upstream = "wpb/string-blade-compiler: the StringBlade facade (it throws on Laravel 13.45)"
-status = "planned"
+status = "diverged"
 core = false
+reason = "Resolve the registered renderer through laravel.FromContext."
+tests = ["testdata/cases/string.json#string.facade", "laravel/package_test.go::TestLaravelPackage"]
 
 [[ability]]
 id = "string.is-timestamp"
 upstream = "wpb/string-blade-compiler: StringView::is_timestamp()"
-status = "planned"
+status = "diverged"
 core = false
+reason = "A date check unrelated to rendering. Not ported."
+tests = ["testdata/cases/string.json#string.is-timestamp"]
 
 [[ability]]
 id = "string.stale-content"
 upstream = "wpb/string-blade-compiler: a reused cache_key with changed content renders the old template until it expires"
-status = "planned"
+status = "diverged"
 core = false
+reason = "A compiled template is reused only for the same content. A key whose template changed is compiled again, so an edit is seen at once."
+tests = ["testdata/cases/string.json#string.options.ttl-fresh", "engine_test.go::TestCacheIdentityAndExpiry"]
 
 [[ability]]
 id = "blade.echo-escaped"
 upstream = "wpb/string-blade-compiler: {{ }} in a string template"
-status = "planned"
+status = "covered"
 core = true
+tests = ["testdata/cases/blade.json#blade.echo-escaped"]
 
 [[ability]]
 id = "blade.echo-raw"
 upstream = "wpb/string-blade-compiler: {!! !!} prints any string unescaped"
-status = "planned"
+status = "covered"
 core = false
+tests = ["testdata/cases/blade.json#blade.echo-raw"]
 
 [[ability]]
 id = "blade.echo-legacy"
 upstream = "wpb/string-blade-compiler: {{{ }}}"
-status = "planned"
+status = "covered"
 core = false
+tests = ["testdata/cases/blade.json#blade.echo-legacy"]
 
 [[ability]]
 id = "blade.comments-verbatim"
 upstream = "wpb/string-blade-compiler: comments, @verbatim and escaped echo syntax"
-status = "planned"
+status = "covered"
 core = false
+tests = ["testdata/cases/blade.json#blade.comments-verbatim"]
 
 [[ability]]
 id = "blade.conditionals"
 upstream = "wpb/string-blade-compiler: @if, @elseif, @else, @unless, @isset, @empty"
-status = "planned"
+status = "covered"
 core = true
+tests = ["testdata/cases/blade.json#blade.conditionals-if", "testdata/cases/blade.json#blade.conditionals-unless-isset-empty", "testdata/cases/blade.json#blade.conditionals-elseif", "testdata/cases/blade.json#blade.conditionals-else"]
 
 [[ability]]
 id = "blade.loops"
 upstream = "wpb/string-blade-compiler: @for, @foreach, @forelse, @while, @break, @continue, @unset"
-status = "planned"
+status = "covered"
 core = true
+tests = ["testdata/cases/blade.json#blade.loops-for", "testdata/cases/blade.json#blade.loops-foreach", "testdata/cases/blade.json#blade.loops-forelse-populated", "testdata/cases/blade.json#blade.loops-forelse-empty", "testdata/cases/blade.json#blade.loops-while", "testdata/cases/blade.json#blade.loops-break-continue", "testdata/cases/blade.json#blade.loops-unset"]
 
 [[ability]]
 id = "blade.switch"
 upstream = "wpb/string-blade-compiler: @switch, @case, @default"
-status = "planned"
+status = "covered"
 core = false
+tests = ["testdata/cases/blade.json#blade.switch-case", "testdata/cases/blade.json#blade.switch-default", "testdata/cases/blade.json#blade.switch-fallthrough"]
 
 [[ability]]
 id = "blade.sections"
 upstream = "wpb/string-blade-compiler: @section, @show, @yield, @parent, @append, @overwrite"
-status = "planned"
+status = "covered"
 core = false
+tests = ["testdata/cases/blade.json#blade.sections-layout-parent", "testdata/cases/blade.json#blade.sections-show-yield-has", "testdata/cases/blade.json#blade.sections-append", "testdata/cases/blade.json#blade.sections-overwrite"]
 
 [[ability]]
 id = "blade.stacks"
 upstream = "wpb/string-blade-compiler: @push, @stack, @once, @prepend"
-status = "planned"
+status = "covered"
 core = false
+tests = ["testdata/cases/blade.json#blade.stacks", "testdata/cases/blade.json#blade.stacks-once-loop"]
 
 [[ability]]
 id = "blade.includes"
 upstream = "wpb/string-blade-compiler: every include form and @each"
-status = "planned"
+status = "covered"
 core = false
+tests = ["testdata/cases/blade.json#blade.includes-include", "testdata/cases/blade.json#blade.includes-isolated", "testdata/cases/blade.json#blade.includes-each", "testdata/cases/blade.json#blade.includes-if", "testdata/cases/blade.json#blade.includes-when", "testdata/cases/blade.json#blade.includes-unless", "testdata/cases/blade.json#blade.includes-first", "testdata/cases/blade.json#blade.includes-each-empty"]
 
 [[ability]]
 id = "blade.php-blocks"
 upstream = "wpb/string-blade-compiler: @php and <?php run PHP"
-status = "planned"
+status = "diverged"
 core = false
+reason = "The engine has no PHP. A PHP block is a compile error."
+tests = ["testdata/cases/blade.json#blade.php-blocks-directive", "testdata/cases/blade.json#blade.php-blocks-tag"]
 
 [[ability]]
 id = "blade.helpers"
 upstream = "wpb/string-blade-compiler: @csrf, @method, @auth, @guest, @can, @env, @error and translations in a string template"
-status = "planned"
+status = "diverged"
 core = false
+reason = "Use explicit Go request data for form, auth, environment and validation output. Translation uses the goblade translator."
+tests = ["testdata/cases/blade.json#blade.helpers-forms", "testdata/cases/blade.json#blade.helpers-auth-can-env", "testdata/cases/blade.json#blade.helpers-error", "testdata/cases/blade.json#blade.helpers-translation", "testdata/cases/blade.json#blade.helpers-guest"]
 
 [[ability]]
 id = "blade.json-js"
 upstream = "wpb/string-blade-compiler: @json and @js"
-status = "planned"
+status = "covered"
 core = false
+tests = ["testdata/cases/blade.json#blade.json-js"]
 
 [[ability]]
 id = "blade.components"
 upstream = "wpb/string-blade-compiler: @component, slots and anonymous components with props"
-status = "planned"
+status = "covered"
 core = false
+tests = ["testdata/cases/blade.json#blade.components-directive-slot", "testdata/cases/blade.json#blade.components-anonymous-props"]
 
 [[ability]]
 id = "blade.class-style"
 upstream = "wpb/string-blade-compiler: @class, @style and the boolean attribute directives"
-status = "planned"
+status = "covered"
 core = false
+tests = ["testdata/cases/blade.json#blade.class-style-attributes"]
 
 [[ability]]
 id = "blade.debug"
 upstream = "wpb/string-blade-compiler: @dump and @dd"
-status = "planned"
+status = "diverged"
 core = false
+reason = "An active debug directive requires a goblade registration and returns a render error without one."
+tests = ["testdata/cases/blade.json#blade.debug-inactive", "testdata/cases/blade.json#blade.debug-dump", "testdata/cases/blade.json#blade.debug-dd"]
 
 [[ability]]
 id = "blade.errors"
 upstream = "wpb/string-blade-compiler: a missing variable, view or function; malformed syntax"
-status = "planned"
+status = "diverged"
 core = false
+reason = "Go reports a structured sentinel and goblade diagnostic with source location. The fixture tests pin both native and PHP errors."
+tests = ["testdata/cases/blade.json#blade.errors-missing-variable", "testdata/cases/blade.json#blade.errors-missing-view", "testdata/cases/blade.json#blade.errors-missing-function", "testdata/cases/blade.json#blade.errors-unterminated-if", "testdata/cases/blade.json#blade.errors-unbalanced-echo"]
 
 [[ability]]
 id = "blade.unbalanced-echo"
 upstream = "wpb/string-blade-compiler: {{ $name } is printed as text"
-status = "planned"
+status = "diverged"
 core = false
+reason = "An unbalanced echo is a compile error in the engine, with its line and column."
+tests = ["testdata/cases/blade.json#blade.errors-unbalanced-echo"]
 
 [[ability]]
 id = "blade.expressions"
 upstream = "wpb/string-blade-compiler: PHP expressions in a template"
-status = "planned"
+status = "diverged"
 core = false
+reason = "Templates use goblade Go-style expressions such as name for $name."
+tests = ["testdata/cases/blade.json#blade.expressions"]
 
 [[ability]]
 id = "db.render"
 upstream = "flynsarmy/db-blade-compiler: DbView::make($model, $data)->render()"
-status = "planned"
+status = "covered"
 core = true
+tests = ["testdata/cases/db.json#db.render", "testdata/cases/db.json#db.render-merge", "testdata/cases/db.json#db.render-callback-wrap", "testdata/cases/db.json#db.render-callback-falsey"]
 
 [[ability]]
 id = "db.field"
 upstream = "flynsarmy/db-blade-compiler: the fourth argument of make() and field()"
-status = "planned"
+status = "covered"
 core = true
+tests = ["testdata/cases/db.json#db.field-argument", "testdata/cases/db.json#db.field-fluent", "testdata/cases/db.json#db.field-type"]
 
 [[ability]]
 id = "db.with"
 upstream = "flynsarmy/db-blade-compiler: the inherited with() and withFoo()"
-status = "planned"
+status = "diverged"
 core = false
+reason = "The engine takes one data object instead of a view to call with() on. The fixture shows the same output."
+tests = ["testdata/cases/db.json#db.with"]
 
 [[ability]]
 id = "db.config.default-field"
 upstream = "flynsarmy/db-blade-compiler: model_default_field, default content"
-status = "planned"
+status = "covered"
 core = true
+tests = ["testdata/cases/db.json#db.config.default-field-default", "testdata/cases/db.json#db.config.default-field-configured"]
 
 [[ability]]
 id = "db.config.model-property"
 upstream = "flynsarmy/db-blade-compiler: model_property, written on the model at render"
-status = "planned"
+status = "covered"
 core = false
+tests = ["testdata/cases/db.json#db.config.model-property", "engine_test.go::TestDatabaseRendering"]
 
 [[ability]]
 id = "db.config.cache"
 upstream = "flynsarmy/db-blade-compiler: cache, default false"
-status = "planned"
+status = "covered"
 core = true
+tests = ["testdata/cases/db.json#db.config.cache-off", "testdata/cases/db.json#db.config.cache-on"]
 
 [[ability]]
 id = "db.cache.key"
 upstream = "flynsarmy/db-blade-compiler: getCompiledPath($model) is md5 of db_table_field_id"
-status = "planned"
+status = "covered"
 core = true
+tests = ["testdata/cases/db.json#db.cache.key-ordinary", "testdata/cases/db.json#db.cache.key-other-field", "testdata/cases/db.json#db.cache.key-missing-id", "testdata/cases/db.json#db.cache.key-non-ascii", "testdata/cases/db.json#db.cache.key-composite", "testdata/cases/db.json#db.cache.key-punctuation", "testdata/cases/db.json#db.cache.key-other-id"]
 
 [[ability]]
 id = "db.cache.key-id-cast"
 upstream = "flynsarmy/db-blade-compiler: Eloquent casts an auto-incrementing model's key to an integer"
-status = "planned"
+status = "diverged"
 core = false
+reason = "The ID comes directly from DBTemplate.ID without Eloquent coercion."
+tests = ["testdata/cases/db.json#db.cache.key-punctuation"]
 
 [[ability]]
 id = "db.cache.expiry"
 upstream = "flynsarmy/db-blade-compiler: isExpired($model): cache off, no file, strtotime(updated_at) against the file's time"
-status = "planned"
+status = "diverged"
 core = false
+reason = "Unix seconds have a typed API. The renderer applies the older, equal, newer, and missing timestamp rules internally."
+tests = ["testdata/cases/db.json#db.cache.expiry-older", "testdata/cases/db.json#db.cache.expiry-newer", "testdata/cases/db.json#db.cache.expiry-equal", "testdata/cases/db.json#db.cache.expiry-missing-date", "testdata/cases/db.json#db.cache.expiry-invalid-date", "engine_test.go::TestDatabaseRendering"]
 
 [[ability]]
 id = "db.compiler"
 upstream = "flynsarmy/db-blade-compiler: the compiler copies the application's tags, extensions and directives when constructed"
-status = "planned"
+status = "diverged"
 core = false
+reason = "Install directives and transforms on the trusted string renderer for both source types."
+tests = ["testdata/cases/db.json#db.compiler-copied-directive", "testdata/cases/db.json#db.compiler-late-directive", "testdata/cases/db.json#db.compiler-copied-tags-extension"]
 
 [[ability]]
 id = "db.compiler.compile"
 upstream = "flynsarmy/db-blade-compiler: compile($model) writes the compiled file"
-status = "planned"
+status = "diverged"
 core = false
+reason = "The renderer evaluates the source to output and exposes no generated PHP."
+tests = ["testdata/cases/db.json#db.compiler.compile-direct", "testdata/cases/db.json#db.compiler.compile-null"]
 
 [[ability]]
 id = "db.engine"
 upstream = "flynsarmy/db-blade-compiler: DbBladeCompilerEngine::getContent()"
-status = "planned"
+status = "covered"
 core = false
+tests = ["testdata/cases/db.json#db.engine"]
 
 [[ability]]
 id = "db.provider"
 upstream = "flynsarmy/db-blade-compiler: the provider merges config and registers DbView"
-status = "planned"
+status = "covered"
 core = false
+tests = ["testdata/cases/db.json#db.provider", "laravel/package_test.go::TestLaravelPackage"]
 
 [[ability]]
 id = "db.provider.compiler"
 upstream = "flynsarmy/db-blade-compiler: the compiler binding with its storage path"
-status = "planned"
+status = "diverged"
 core = false
+reason = "The package registers a shared renderer with an in-memory cache."
+tests = ["testdata/cases/db.json#db.provider.compiler"]
 
 [[ability]]
 id = "db.provider.publishes"
 upstream = "flynsarmy/db-blade-compiler: publishes the config file and a .gitkeep"
-status = "planned"
+status = "diverged"
 core = false
+reason = "Configure with Go options. The renderer needs no published PHP config or storage directory."
+tests = ["testdata/cases/db.json#db.provider.publishes"]
 
 [[ability]]
 id = "db.provider.provides"
 upstream = "flynsarmy/db-blade-compiler: provides() returns an empty list"
-status = "planned"
+status = "diverged"
 core = false
+reason = "There is no deferred provider and so no `provides()`: the provider registers the engine when the application registers its providers."
+tests = ["testdata/cases/db.json#db.provider.provides"]
 
 [[ability]]
 id = "db.facade"
 upstream = "flynsarmy/db-blade-compiler: the DbView facade"
-status = "planned"
+status = "diverged"
 core = false
+reason = "Resolve the renderer through laravel.FromContext and call RenderDB."
+tests = ["testdata/cases/db.json#db.facade", "laravel/package_test.go::TestLaravelPackage"]
 
 [[ability]]
 id = "db.array-access"
 upstream = "flynsarmy/db-blade-compiler: offsetExists, offsetGet, offsetSet, offsetUnset"
-status = "planned"
+status = "diverged"
 core = false
+reason = "There is no view object. The data is an argument."
+tests = ["testdata/cases/db.json#db.array-access"]
 
 [[ability]]
 id = "db.render-callback"
 upstream = "flynsarmy/db-blade-compiler: render(callable $callback)"
-status = "planned"
+status = "diverged"
 core = false
+reason = "The engine returns the string. Wrap it after the call."
+tests = ["testdata/cases/db.json#db.render-callback-wrap", "testdata/cases/db.json#db.render-callback-falsey"]
 
 [[ability]]
 id = "db.gather-data"
 upstream = "flynsarmy/db-blade-compiler: gatherData() merges shared data and renders Renderables"
-status = "planned"
+status = "diverged"
 core = false
+reason = "Shared data is available to database templates through WithShared."
+tests = ["testdata/cases/db.json#db.gather-data"]
 
 [[ability]]
 id = "db.nest"
 upstream = "flynsarmy/db-blade-compiler: nest($key, $view, $data) inserts a view's markup unescaped"
-status = "planned"
+status = "diverged"
 core = false
+reason = "There is no view object to nest with. Render the view first and declare its markup."
+tests = ["testdata/cases/db.json#db.nest"]
 
 [[ability]]
 id = "db.includes"
 upstream = "flynsarmy/db-blade-compiler: @include and @extends fail with Undefined variable $__env"
-status = "planned"
+status = "diverged"
 core = false
+reason = "The engine resolves includes and layouts through its loader for both string and model templates."
+tests = ["testdata/cases/db.json#db.includes-include", "testdata/cases/db.json#db.includes-extends"]
 
 [[ability]]
 id = "db.missing-field"
 upstream = "flynsarmy/db-blade-compiler: a model without the field renders an empty string"
-status = "planned"
+status = "diverged"
 core = false
+reason = "A missing field returns ErrMissingField."
+tests = ["testdata/cases/db.json#db.missing-field"]
 
 [[ability]]
 id = "db.field-type"
 upstream = "flynsarmy/db-blade-compiler: a field that is not a string throws a TypeError"
-status = "planned"
+status = "diverged"
 core = false
+reason = "DBTemplate.Field exposes a string and a presence flag. Non-string fields are unavailable."
+tests = ["testdata/cases/db.json#db.field-type"]
 
 [[ability]]
 id = "db.storage-directory"
 upstream = "flynsarmy/db-blade-compiler: compiled files need storage/app/db-blade-compiler/views"
-status = "planned"
+status = "diverged"
 core = false
+reason = "Nothing is written to disk, so no directory has to exist."
+tests = ["testdata/cases/db.json#db.storage-directory-missing", "testdata/cases/db.json#db.storage-directory-present"]
 
 [[ability]]
 id = "string.view.get-view-template"
 upstream = "wpb/string-blade-compiler: StringView::getViewTemplate()"
-status = "planned"
+status = "covered"
 core = false
+tests = ["testdata/cases/string.json#string.view.get-view-template"]
 
 [[ability]]
 id = "string.view.null-template"
 upstream = "wpb/string-blade-compiler: view(['template' => null]) renders, with a name of its own"
-status = "planned"
+status = "diverged"
 core = false
+reason = "A template here is a string. `StringTemplate::new(\"\")` is the empty template; there is no null source."
+tests = ["testdata/cases/string.json#string.view.null-template"]
 
 [[ability]]
 id = "string.view.with-errors"
 upstream = "wpb/string-blade-compiler: the view object's withErrors(), inherited from Laravel's View"
-status = "planned"
+status = "diverged"
 core = false
+reason = "Pass explicit validation facts with WithRequestData and read them from the request binding."
+tests = ["testdata/cases/string.json#string.view.with-errors"]
 
 [[ability]]
 id = "string.view.render-sections"
 upstream = "wpb/string-blade-compiler: the view object's renderSections(), inherited from Laravel's View"
-status = "planned"
+status = "covered"
 core = false
+tests = ["testdata/cases/string.json#string.view.render-sections"]
 
 [[ability]]
 id = "string.composers-name"
 upstream = "wpb/string-blade-compiler: a creator or composer matches md5($template), the view's name"
-status = "planned"
+status = "covered"
 core = false
+tests = ["testdata/cases/string.json#string.composers"]
 
 [[ability]]
 id = "string.config.env-raw"
 upstream = "wpb/string-blade-compiler: config/blade.php returns env('STRING_BLADE_CACHE_TIMEOUT') as it is; the string view substitutes zero only for a null value"
-status = "planned"
+status = "diverged"
 core = false
+reason = "The Laravel package parses whole non-negative seconds from the environment, with a default for invalid values."
+tests = ["laravel/package_test.go::TestCacheTimeout"]
 
 [[ability]]
 id = "string.provider.autodiscovery"
 upstream = "wpb/string-blade-compiler: Composer discovers the provider and registers the facade alias"
-status = "planned"
+status = "diverged"
 core = false
+reason = "Add laravel.Package to the application packages explicitly."
+tests = ["laravel/package_test.go::TestLaravelPackage"]
 
 [[ability]]
 id = "db.provider.autodiscovery"
 upstream = "flynsarmy/db-blade-compiler: Composer discovers the provider and registers the facade alias"
-status = "planned"
+status = "diverged"
 core = false
+reason = "Add laravel.Package to the application packages explicitly."
+tests = ["laravel/package_test.go::TestLaravelPackage"]
 
 [[ability]]
 id = "db.make.merge-data"
 upstream = "flynsarmy/db-blade-compiler: DbView::make($model, $data, $mergeData)"
-status = "planned"
+status = "covered"
 core = false
+tests = ["testdata/cases/db.json#db.render-merge", "engine_test.go::TestDatabaseRendering"]
 
 [[ability]]
 id = "string.data.large-integer"
 upstream = "wpb/string-blade-compiler, flynsarmy/db-blade-compiler: an integer in the data above the signed 64-bit range is printed, as a float in scientific notation"
-status = "planned"
+status = "diverged"
 core = false
+reason = "Goblade preserves typed uint64 values in trusted mode. Restricted mode limits integers to the signed 64-bit range."
+tests = ["engine_test.go::TestNativeExpressions", "restricted_test.go::TestRestrictedPolicy"]
 
 [[ability]]
 id = "blade.conditions-boolean"
 upstream = "Laravel Blade: @if, @else and @unless decide by PHP's truthiness on any value"
-status = "planned"
+status = "diverged"
 core = false
+reason = "Use explicit boolean Go expressions for application conditions."
+tests = ["engine_test.go::TestNativeExpressions", "testdata/cases/blade.json#blade.conditionals-if"]
 
 [[ability]]
 id = "string.finder-namespaces-boot-order"
 upstream = "wpb/string-blade-compiler: namespace hints when the view factory is resolved early or recreated"
-status = "planned"
+status = "diverged"
 core = false
+reason = "The rendering engine resolves namespaces through the loader supplied by the caller."
+tests = ["testdata/cases/string.json#string.finder-namespaces-resolved-factory", "testdata/cases/string.json#string.finder-namespaces-recreated-factory"]
 
 [[ability]]
 id = "string.custom-conditions-string-only"
 upstream = "wpb/string-blade-compiler: condition registered only on the string compiler"
-status = "planned"
+status = "diverged"
 core = false
+reason = "Register a custom condition once on the rendering engine."
+tests = ["testdata/cases/string.json#string.custom-conditions-string-only"]
 
 [[ability]]
 id = "string.config.cache-timeout-null"
 upstream = "wpb/string-blade-compiler: explicitly null configured reuse time"
-status = "planned"
+status = "diverged"
 core = false
+reason = "Configure an explicit zero TTL to disable reuse. The Go default is 300 seconds."
+tests = ["testdata/cases/string.json#string.config.cache-timeout-null"]
 
 [[ability]]
 id = "string.config.cache-timeout-text"
 upstream = "wpb/string-blade-compiler: nonnumeric reuse time while a compiled file exists"
-status = "planned"
+status = "diverged"
 core = false
+reason = "Unreadable Laravel environment values use the default. Go API settings use a typed duration."
+tests = ["testdata/cases/string.json#string.compiler.text-reuse-time", "laravel/package_test.go::TestCacheTimeout"]

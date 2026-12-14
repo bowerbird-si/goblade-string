@@ -1,24 +1,21 @@
 # goblade-string
 
 <!-- kit:badges -->
-[![CI](https://img.shields.io/github/actions/workflow/status/bowerbird-si/goblade-string/ci.yml?branch=main&style=flat&logo=githubactions&logoColor=white&label=CI)](https://github.com/bowerbird-si/goblade-string/actions/workflows/ci.yml) [![status: pre-release](https://img.shields.io/badge/status-pre--release-orange?style=flat)](#status-and-licence) [![docs](https://img.shields.io/badge/docs-guide-blue?style=flat&logo=readthedocs)](https://github.com/bowerbird-si/goblade-string/blob/main/docs/index.md) [![PHP parity: partial](https://img.shields.io/badge/parity-partial%20%C2%B7%20165%20fixtures-yellow?style=flat&logo=php)](#php-parity) [![Go 1.27](https://img.shields.io/badge/Go-1.27-blue?style=flat&logo=go)](#compatibility) [![Licence: MIT](https://img.shields.io/badge/licence-MIT-blue?style=flat)](LICENSE)
+[![CI](https://img.shields.io/github/actions/workflow/status/bowerbird-si/goblade-string/ci.yml?branch=main&style=flat&logo=githubactions&logoColor=white&label=CI)](https://github.com/bowerbird-si/goblade-string/actions/workflows/ci.yml) [![status: alpha](https://img.shields.io/badge/status-alpha-orange?style=flat)](#status-and-licence) [![Go reference](https://img.shields.io/badge/pkg.go.dev-reference-blue?style=flat&logo=go)](https://pkg.go.dev/github.com/bowerbird-si/goblade-string) [![docs](https://img.shields.io/badge/docs-guide-blue?style=flat&logo=readthedocs)](https://oss.bowerbird.si/goblade-string/) [![PHP parity: full](https://img.shields.io/badge/parity-full%20%C2%B7%20165%20fixtures-brightgreen?style=flat&logo=php)](#php-parity) [![Go 1.27](https://img.shields.io/badge/Go-1.27-blue?style=flat&logo=go)](#compatibility) [![Licence: MIT](https://img.shields.io/badge/licence-MIT-blue?style=flat)](LICENSE)
 <!-- /kit:badges -->
 
-Go port of [`wpb/string-blade-compiler`](https://github.com/TerrePorter/StringBladeCompiler): render Blade templates from strings on goblade and Laravel for Go.
+Go port of [`wpb/string-blade-compiler`](https://github.com/TerrePorter/StringBladeCompiler) and [`flynsarmy/db-blade-compiler`](https://github.com/Flynsarmy/laravel-db-blade-compiler) for rendering Blade templates held in strings and model fields.
 
-It aims to produce the same output as the PHP package on Go, and is tested against fixtures
-that PHP itself generates.
-
-**Status:** in development, not released yet.
+Use `StringBlade` for application templates you trust and `RestrictedBlade` for templates written by untrusted authors.
 
 ## Quick start
 
-```sh
+```shellscript
 go get github.com/bowerbird-si/goblade-string
 ```
 
 ```go
-package gobladestring_test
+package stringblade_test
 
 import (
 	"fmt"
@@ -26,14 +23,19 @@ import (
 	"github.com/bowerbird-si/goblade-string"
 )
 
-// The quick start: the README shows this example, and CI runs it.
 func Example() {
-	fmt.Println(gobladestring.Version != "")
-	// Output: true
+	blade, err := stringblade.New()
+	if err != nil {
+		panic(err)
+	}
+	html, err := blade.RenderStr("Hello {{ name }}", map[string]any{"name": "<visitor>"})
+	if err != nil {
+		panic(err)
+	}
+	fmt.Println(html)
+	// Output: Hello &lt;visitor&gt;
 }
 ```
-
-The same code is in [`example_test.go`](example_test.go); CI compiles it, and runs it when it has an `// Output:` line.
 
 ## PHP parity
 
@@ -42,32 +44,41 @@ Follows [wpb/string-blade-compiler](https://github.com/TerrePorter/StringBladeCo
 
 | Parity level | Abilities | Covered | Diverged | Planned | PHP fixtures | Last verified |
 | --- | --- | --- | --- | --- | --- | --- |
-| partial | 100 | 0 | 0 | 100 | 165 | 2026-12-14 |
+| full | 100 | 40 | 60 | 0 | 165 | 2026-12-14 |
 
 Every ability is listed in [`parity.toml`](https://github.com/bowerbird-si/goblade-string/blob/main/parity.toml), with the tests that cover it or the reason it differs.
 <!-- /kit:parity -->
 
 ## Differences from PHP
 
-None yet. Every deliberate difference is listed here, with its reason.
+- Use Go-style expressions and explicitly registered functions. PHP blocks and unbalanced echoes return compile errors. Debug directives require an extension.
+- Prepare Go data before rendering. View object APIs such as fluent setters, array access, nested renderables and callbacks become ordinary Go code. Pass request facts explicitly. A missing model field is an error.
+- Register the Laravel package and configure extensions on the string engine. The file compiler, facade, engine resolver and deferred provider metadata belong to the PHP integration.
+- Programs live in memory. An edit takes effect immediately under any key. PHP compiler paths, source export, reference comments, file deletion flags and storage directories have no counterpart. Use typed TTLs, explicit field selection and `Stats` for cache activity.
+- Use Go delimiters, or register a trusted source transform when migrating custom syntax. See the [migration guide](docs/migrating-from-php.md) and [parity matrix](parity.toml) for case-level differences.
 
 ## Installation and configuration
 
-See the [guide](https://github.com/bowerbird-si/goblade-string/blob/main/docs/index.md).
+See [Getting started](docs/getting-started.md), [Laravel](docs/laravel.md) and [Security](docs/security.md).
 
 ## Compatibility
 
 <!-- kit:compatibility -->
 | Module | Framework | Lowest supported | Latest tested | Go |
 | --- | --- | --- | --- | --- |
-| `github.com/bowerbird-si/goblade-string` | none | — | — | 1.27 |
+| `github.com/bowerbird-si/goblade-string` | `go.laravel.com` v0.3.0 | v0.3.0 | v0.3.0 | 1.27 |
 <!-- /kit:compatibility -->
 
 <!-- kit:counts -->
-2 tests · 165 PHP fixtures (counted by `kit readme`)
+17 tests · 165 PHP fixtures · 2 fuzz targets (counted by `kit readme`)
 <!-- /kit:counts -->
 
 <!-- kit:related -->
+## Related packages
+
+- [`oxblade-string`](https://github.com/bowerbird-si/oxblade-string): the Rust version of this package.
+- [`goblade`](https://github.com/bowerbird-si/goblade) ([docs](https://oss.bowerbird.si/goblade/)): blade parser and rendering engine.
+- [`goblade-directives`](https://github.com/bowerbird-si/goblade-directives): additional directives for trusted templates.
 <!-- /kit:related -->
 
 ## Contributing
@@ -79,11 +90,13 @@ sure, open an issue first.
 
 ## Credits
 
-Based on [wpb/string-blade-compiler](https://github.com/TerrePorter/StringBladeCompiler). Its licence notice is in [NOTICE](NOTICE).
+Based on [wpb/string-blade-compiler](https://github.com/TerrePorter/StringBladeCompiler) and [flynsarmy/db-blade-compiler](https://github.com/Flynsarmy/laravel-db-blade-compiler). See [NOTICE](NOTICE) for attribution.
 
 ## Status and licence
 
 Maintenance status: active.
+
+Community package, not affiliated with Laravel.
 
 <!-- kit:licence -->
 Licence: [MIT](LICENSE).

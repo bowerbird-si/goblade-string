@@ -6,6 +6,11 @@ versioning rules: while the version is `0.x`, a minor release may break, a patch
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-14
+
 ### Added
 
-- The package scaffold.
+- Trusted string and database Blade rendering, with bounded caching, loaders and goblade extensions.
+- Restricted rendering over explicit JSON data using the goblade v1 policy.
+- Laravel for Go package registration and HTTP response helpers.
+- Conformance replay for 165 PHP fixtures from the Rust port.

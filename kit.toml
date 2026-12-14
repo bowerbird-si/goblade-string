@@ -10,27 +10,31 @@ name = "goblade-string"
 slug = "goblade-string"
 language = "go"
 kind = "port"
-description = "Go port of wpb/string-blade-compiler: render Blade templates from strings on goblade and Laravel for Go."
-status = "pre-release"          # pre-release until the first release, then alpha | beta | stable
-laravel = false
+description = "Go port of wpb/string-blade-compiler and flynsarmy/db-blade-compiler for string and model templates on goblade."
+status = "alpha"          # pre-release until the first release, then alpha | beta | stable
+laravel = true
 maintenance = "active"          # active | maintenance | unmaintained
 security_sensitive = true
 trust_line = false              # the maintainers' decision; shows the trust line in the README
 used_in_bowerbird = false       # true only when Bowerbird runs it
 
 [readme]
-listed = false                  # true once the package's listing on oss.bowerbird.si is approved; the site lists only packages with true
+listed = true                  # true once the package's listing on oss.bowerbird.si is approved; the site lists only packages with true
 scorecard_badge = false         # true once an OpenSSF Scorecard report is published
-# twin = "goblade"       # optional, for Rust and Go packages with different names
+twin = "oxblade-string"
 
-# [[readme.related]]
-# package = "oxblade-icons"
-# why = "Icon components for oxblade templates"
+[[readme.related]]
+package = "goblade"
+why = "Blade parser and rendering engine"
+
+[[readme.related]]
+package = "goblade-directives"
+why = "Additional directives for trusted templates"
 
 [ci]
 services = []                   # postgres, redis, mysql: started by `kit ci` in CI
 run_examples = []               # examples to run, not just build
-# test_386_exclude = ["./pagination/..."]  # packages that can't build for 386
+test_386_exclude = ["./laravel/..."] # Laravel for Go v0.3.0 pagination overflows int on 386
 
 [ci.env]
 # TEST_DATABASE_URL = "{postgres_url}"

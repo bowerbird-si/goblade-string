@@ -1,4 +1,4 @@
-package gobladestring_test
+package stringblade_test
 
 import (
 	"fmt"
@@ -6,8 +6,28 @@ import (
 	"github.com/bowerbird-si/goblade-string"
 )
 
-// The quick start: the README shows this example, and CI runs it.
 func Example() {
-	fmt.Println(gobladestring.Version != "")
-	// Output: true
+	blade, err := stringblade.New()
+	if err != nil {
+		panic(err)
+	}
+	html, err := blade.RenderStr("Hello {{ name }}", map[string]any{"name": "<visitor>"})
+	if err != nil {
+		panic(err)
+	}
+	fmt.Println(html)
+	// Output: Hello &lt;visitor&gt;
+}
+
+func ExampleRestrictedBlade_RenderScoped() {
+	blade, err := stringblade.NewRestricted()
+	if err != nil {
+		panic(err)
+	}
+	output, err := blade.RenderScoped("audience-7", "Hello {{ name }}", map[string]any{"name": "<visitor>"})
+	if err != nil {
+		panic(err)
+	}
+	fmt.Println(output)
+	// Output: Hello &lt;visitor&gt;
 }
