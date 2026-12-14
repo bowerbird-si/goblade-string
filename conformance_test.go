@@ -273,16 +273,16 @@ func checkFixture(t *testing.T, c conformanceCase, f phpFixture, group string) {
 		default:
 			render = func() (string, error) { return b.RenderDB(model, data, opts...) }
 		}
-		if f.Key != nil {
-			want := *f.Key
-			if c.ID == "db.cache.key-punctuation" {
-				if *f.Key != "752dd5e8d709753bcddde248e4a2b84f" {
-					t.Fatalf("PHP punctuation key changed: got %s", *f.Key)
-				}
-				want = "9bf8129a94dd8be558d34d860669d3f8"
+		if c.ID == "db.cache.key-punctuation" {
+			if f.Key == nil || *f.Key != "752dd5e8d709753bcddde248e4a2b84f" {
+				t.Fatalf("PHP punctuation key missing or changed: %v", f.Key)
 			}
-			if got := DBCacheKey(model.table, field, model.id); got != want {
-				t.Fatalf("key %s, want %s", got, want)
+			if got := DBCacheKey(model.table, field, model.id); got != "9bf8129a94dd8be558d34d860669d3f8" {
+				t.Fatalf("key %s, want 9bf8129a94dd8be558d34d860669d3f8", got)
+			}
+		} else if f.Key != nil {
+			if got := DBCacheKey(model.table, field, model.id); got != *f.Key {
+				t.Fatalf("key %s, want %s", got, *f.Key)
 			}
 		}
 	} else {

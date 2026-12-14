@@ -318,4 +318,30 @@ func TestGateRegressions(t *testing.T) {
 	if !bCache.ForgetDBKey("custom", "pages", "content", "9") {
 		t.Fatal("ForgetDBKey did not remove keyed DB entry")
 	}
+
+	// 6. Wildcard hooks fire once per root with the logical Name(), not the synthetic view name.
+	const hookSrc = "hello {{ seen }}"
+	logical := NewTemplate(hookSrc).Name()
+	var calls int
+	var gotView string
+	bHook := newBlade(t,
+		WithCreator("*"+logical[len(logical)-4:]+"*", func(ctx goblade.ViewContext) (map[string]any, error) {
+			calls++
+			gotView = ctx.View
+			return map[string]any{"seen": ctx.View}, nil
+		}),
+	)
+	mustRender(t, "hello "+logical, func() (string, error) { return bHook.RenderStr(hookSrc, nil) })
+	if calls != 1 || gotView != logical {
+		t.Fatalf("wildcard hook called %d times with view %q, want 1 and %q", calls, gotView, logical)
+	}
+
+	// 7. Cold-render reentrancy into the same template does not deadlock.
+	bReent := newBlade(t)
+	const reentSrc = "@if(depth > 0)[{{ recurse(depth - 1) }}]@else leaf @endif"
+	var recurse func(int) (string, error)
+	recurse = func(d int) (string, error) {
+		return bReent.RenderStr(reentSrc, map[string]any{"depth": d, "recurse": recurse})
+	}
+	mustRender(t, "[[leaf ]]", func() (string, error) { return recurse(2) })
 }

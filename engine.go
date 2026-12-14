@@ -56,7 +56,10 @@ func WithLimits(limits Limits) Option { return func(s *settings) { s.limits = li
 // WithDBOptions sets PHP's model_default_field and cache settings.
 func WithDBOptions(db DBOptions) Option { return func(s *settings) { s.db = db } }
 
-// WithBladeOptions installs goblade extensions, such as components or directives.
+// WithBladeOptions installs goblade extensions such as directives, components,
+// or translators. For view creator and composer hooks that should match string
+// and database root templates by their logical Name(), use WithCreator and
+// WithComposer instead.
 func WithBladeOptions(opts ...goblade.Option) Option {
 	return func(s *settings) { s.blade = append(s.blade, opts...) }
 }
@@ -338,39 +341,66 @@ func (b *StringBlade) execute(plan renderPlan, data map[string]any, r renderOpti
 	item := b.cache.get(plan.id, cacheID(plan.source), len(plan.source)+64, now,
 		r.bypass || plan.uncached, fresh, func() *trustedProgram { return &trustedProgram{} })
 	ctx := r.ctx
-	release := func(bool) {}
+	var engine *goblade.Engine
+	var rootView string
 	if len(b.s.blade) == 0 {
-		// Serialize cold compilation without installing a budgeted creator hook.
-		// Custom precompilers can recursively render, so their cold parses rely
-		// on goblade's concurrent publication instead.
-		var err error
-		release, err = item.value.enter(ctx)
+		// Serialize cold compilation and finish compiling before releasing
+		// waiters or executing user callbacks, avoiding cold-render reentrancy
+		// deadlocks without consuming render depth or expansion budgets.
+		release, entered, err := item.value.enter(ctx)
 		if err != nil {
 			return err
 		}
-		defer release(false)
-	}
-	engine := item.value.engine.Load()
-	var rootView string
-	if engine == nil {
-		built, viewName := b.program(plan.name, plan.source)
-		item.value.mu.Lock()
-		if item.value.engine.Load() == nil {
-			item.value.rootView.Store(viewName)
-			item.value.engine.Store(built)
+		if entered {
+			defer release(false)
+			engine, rootView = b.ensureProgram(item.value, plan.name, plan.source)
+			if err := precompileRoot(engine, rootView); err != nil {
+				return err
+			}
+			release(true)
+		} else {
+			engine, rootView = b.ensureProgram(item.value, plan.name, plan.source)
 		}
-		engine = item.value.engine.Load()
-		rootView, _ = item.value.rootView.Load().(string)
-		item.value.mu.Unlock()
 	} else {
-		rootView, _ = item.value.rootView.Load().(string)
+		engine, rootView = b.ensureProgram(item.value, plan.name, plan.source)
 	}
 	options := append(r.blade, goblade.WithContext(ctx))
 	err := run(engine, rootView, bindings, options)
-	compiled := err == nil || (!errors.Is(err, goblade.ErrSyntax) && !errors.Is(err, goblade.ErrType))
-	release(compiled)
 	if err == nil && plan.touch {
 		b.cache.touch(item, now)
+	}
+	return err
+}
+
+func (b *StringBlade) ensureProgram(p *trustedProgram, name, source string) (*goblade.Engine, string) {
+	if engine := p.engine.Load(); engine != nil {
+		rootView, _ := p.rootView.Load().(string)
+		return engine, rootView
+	}
+	built, viewName := b.program(name, source)
+	p.mu.Lock()
+	if p.engine.Load() == nil {
+		p.rootView.Store(viewName)
+		p.engine.Store(built)
+	}
+	engine := p.engine.Load()
+	rootView, _ := p.rootView.Load().(string)
+	p.mu.Unlock()
+	return engine, rootView
+}
+
+func precompileRoot(engine *goblade.Engine, rootView string) error {
+	key, err := engine.TrustedView(rootView)
+	if err != nil {
+		return err
+	}
+	_, err = engine.SelectRegion(key, "__stringblade_precompile")
+	if err == nil {
+		return nil
+	}
+	var bladeErr *goblade.Error
+	if errors.As(err, &bladeErr) && bladeErr.Kind == goblade.ErrMissingView && bladeErr.Message == "region not found" {
+		return nil
 	}
 	return err
 }
@@ -389,24 +419,44 @@ func matchesViewPattern(pattern, name string) bool {
 	return ok
 }
 
+func wrapHookNonRoot(rootView string, fn goblade.ViewHook) goblade.ViewHook {
+	return func(ctx goblade.ViewContext) (map[string]any, error) {
+		if ctx.View == rootView || fn == nil {
+			return nil, nil
+		}
+		return fn(ctx)
+	}
+}
+
+func wrapHookRoot(logicalName string, fn goblade.ViewHook) goblade.ViewHook {
+	return func(ctx goblade.ViewContext) (map[string]any, error) {
+		if fn == nil {
+			return nil, nil
+		}
+		ctx.View = logicalName
+		return fn(ctx)
+	}
+}
+
 func (b *StringBlade) program(name, source string) (*goblade.Engine, string) {
 	rootView := randomRootNamespace() + "::" + name
 	var opts []goblade.Option
 	for _, h := range b.s.creators {
-		opts = append(opts, goblade.WithCreator(h.pattern, h.fn))
-		if h.pattern != "*" && matchesViewPattern(h.pattern, name) {
-			opts = append(opts, goblade.WithCreator(rootView, h.fn))
+		opts = append(opts, goblade.WithCreator(h.pattern, wrapHookNonRoot(rootView, h.fn)))
+		if matchesViewPattern(h.pattern, name) {
+			opts = append(opts, goblade.WithCreator(rootView, wrapHookRoot(name, h.fn)))
 		}
 	}
 	for _, h := range b.s.composers {
-		opts = append(opts, goblade.WithComposer(h.pattern, h.fn))
-		if h.pattern != "*" && matchesViewPattern(h.pattern, name) {
-			opts = append(opts, goblade.WithComposer(rootView, h.fn))
+		opts = append(opts, goblade.WithComposer(h.pattern, wrapHookNonRoot(rootView, h.fn)))
+		if matchesViewPattern(h.pattern, name) {
+			opts = append(opts, goblade.WithComposer(rootView, wrapHookRoot(name, h.fn)))
 		}
 	}
 	opts = append(opts, b.s.blade...)
 	opts = append(opts, b.s.limits.bladeOptions()...)
 	opts = append(opts,
+		goblade.WithRegionView(rootView),
 		goblade.WithLoader(rootLoader{
 			rootView: rootView,
 			source:   strings.Clone(source),
@@ -422,12 +472,12 @@ func (b *StringBlade) program(name, source string) (*goblade.Engine, string) {
 	return goblade.New(opts...), rootView
 }
 
-func (p *trustedProgram) enter(ctx context.Context) (func(bool), error) {
+func (p *trustedProgram) enter(ctx context.Context) (func(bool), bool, error) {
 	for {
 		p.mu.Lock()
 		if p.ready {
 			p.mu.Unlock()
-			return func(bool) {}, nil
+			return func(bool) {}, false, nil
 		}
 		if wait := p.pending; wait != nil {
 			p.mu.Unlock()
@@ -435,7 +485,7 @@ func (p *trustedProgram) enter(ctx context.Context) (func(bool), error) {
 			case <-wait:
 				continue
 			case <-ctx.Done():
-				return nil, ctx.Err()
+				return nil, false, ctx.Err()
 			}
 		}
 		wait := make(chan struct{})
@@ -451,6 +501,6 @@ func (p *trustedProgram) enter(ctx context.Context) (func(bool), error) {
 				p.mu.Unlock()
 			})
 		}
-		return done, nil
+		return done, true, nil
 	}
 }
