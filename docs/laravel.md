@@ -27,7 +27,7 @@ Assign this slice to `laravel.Options.Packages`. Use `FromContext(ctx)`
 for the trusted singleton and `RestrictedFromContext(ctx)` for the
 opt-in restricted singleton. Both report a missing registration as an error.
 
-`Render(ctx, source, data)` returns a string. `View(ctx, source, data)`
+`Render(ctx, source, data)` returns `(string, error)`. `View(ctx, source, data)`
 returns a Laravel HTML response and an error. For a database field, resolve
 the engine and call `RenderDB`. These operations use the context supplied
 by the application or request.
@@ -42,7 +42,7 @@ by the application or request.
 | `WithRestricted(...)` | Opt-in |
 
 When goblade's Laravel package is available, the string engine uses its loader
-for includes and layouts. Otherwise it reads from `resources/views`. Override
+for includes and layouts. Otherwise it reads from `resources/blade` (`blade.DefaultRoot`). Override
 that loader with `stringblade.WithLoader`. Each engine has its own extensions.
 Register string-view directives and hooks using `WithBladeOptions` and pass
 request facts you intend to expose through `WithRequestData`.

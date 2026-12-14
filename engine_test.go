@@ -259,3 +259,63 @@ func TestRootTakesPrecedence(t *testing.T) {
 	b := newBlade(t, WithBladeOptions(goblade.WithPrependedLoader(goblade.MemoryLoader(map[string]string{name: "shadow"}))))
 	mustRender(t, source, func() (string, error) { return b.RenderStr(source, nil) })
 }
+
+type failingLoader struct{ err error }
+
+func (l failingLoader) Load(string) (goblade.Source, error) { return goblade.Source{}, l.err }
+func (failingLoader) Exists(string) bool                    { return true }
+
+func TestGateRegressions(t *testing.T) {
+	// 1. Typed-nil DBTemplate and DBFieldSelector models must not panic.
+	b := newBlade(t)
+	var nilModel *fixtureModel
+	var nilSelector *selectableModel
+	for _, m := range []DBTemplate{nil, nilModel, nilSelector} {
+		if _, err := b.RenderDB(m, nil); !errors.Is(err, ErrMissingField) {
+			t.Fatalf("RenderDB(%T) = %v, want ErrMissingField", m, err)
+		}
+		if _, err := b.RenderDBField(m, "content", nil); !errors.Is(err, ErrMissingField) {
+			t.Fatalf("RenderDBField(%T) = %v, want ErrMissingField", m, err)
+		}
+	}
+
+	// 2. Synthetic root names must not shadow application views or recurse via @includeIf.
+	const incSrc = "@include(target)"
+	name := NewTemplate(incSrc).Name()
+	bWithPartial := newBlade(t, WithLoader(goblade.MemoryLoader(map[string]string{name: "partial"})))
+	mustRender(t, "partial", func() (string, error) {
+		return bWithPartial.RenderStr(incSrc, map[string]any{"target": name})
+	})
+	const incIfSrc = "@includeIf(target)"
+	nameIf := NewTemplate(incIfSrc).Name()
+	mustRender(t, "", func() (string, error) {
+		return b.RenderStr(incIfSrc, map[string]any{"target": nameIf})
+	})
+	m := fixtureModel{table: "pages", id: "1", fields: map[string]any{"content": incIfSrc}}
+	dbName := DBCacheKey("pages", "content", "1")
+	mustRender(t, "", func() (string, error) {
+		return b.RenderDB(m, map[string]any{"target": dbName})
+	})
+
+	// 3. Minimal depth and expansion budgets must not fail due to internal hooks.
+	for _, lim := range []Limits{{Depth: 1}, {Expansion: 1}} {
+		bl := newBlade(t, WithLimits(lim))
+		mustRender(t, "x", func() (string, error) { return bl.RenderStr("x", nil) })
+	}
+
+	// 4. Loader read errors must classify as ErrLoad and preserve the underlying cause.
+	sentinel := errors.New("disk read failed")
+	bFail := newBlade(t, WithLoader(failingLoader{err: sentinel}))
+	_, err := bFail.RenderStr("@include('broken')", nil)
+	if !errors.Is(err, ErrLoad) || !errors.Is(err, sentinel) {
+		t.Fatalf("loader error = %v, want ErrLoad wrapping %v", err, sentinel)
+	}
+
+	// 5. ForgetDBKey drops a DB entry cached with WithCacheKey.
+	bCache := newBlade(t, WithDBOptions(DBOptions{Cache: true}))
+	mKeyed := fixtureModel{table: "pages", id: "9", fields: map[string]any{"content": "ok"}}
+	mustRender(t, "ok", func() (string, error) { return bCache.RenderDB(mKeyed, nil, WithCacheKey("custom")) })
+	if !bCache.ForgetDBKey("custom", "pages", "content", "9") {
+		t.Fatal("ForgetDBKey did not remove keyed DB entry")
+	}
+}

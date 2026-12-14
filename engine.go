@@ -2,7 +2,11 @@ package stringblade
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"errors"
 	"fmt"
+	"path"
 	"reflect"
 	"strings"
 	"sync"
@@ -15,6 +19,11 @@ import (
 // Option configures a trusted StringBlade engine.
 type Option func(*settings)
 
+type viewHook struct {
+	pattern string
+	fn      goblade.ViewHook
+}
+
 type settings struct {
 	loader         goblade.Loader
 	entries, bytes int
@@ -22,6 +31,8 @@ type settings struct {
 	limits         Limits
 	db             DBOptions
 	blade          []goblade.Option
+	creators       []viewHook
+	composers      []viewHook
 	shared         map[string]any
 	strict         bool
 	clock          func() time.Time
@@ -45,9 +56,21 @@ func WithLimits(limits Limits) Option { return func(s *settings) { s.limits = li
 // WithDBOptions sets PHP's model_default_field and cache settings.
 func WithDBOptions(db DBOptions) Option { return func(s *settings) { s.db = db } }
 
-// WithBladeOptions installs goblade extensions, such as components or composers.
+// WithBladeOptions installs goblade extensions, such as components or directives.
 func WithBladeOptions(opts ...goblade.Option) Option {
 	return func(s *settings) { s.blade = append(s.blade, opts...) }
+}
+
+// WithCreator registers a view creator hook matching logical template names
+// (including string and database root templates by their Name() and included views).
+func WithCreator(pattern string, hook goblade.ViewHook) Option {
+	return func(s *settings) { s.creators = append(s.creators, viewHook{pattern, hook}) }
+}
+
+// WithComposer registers a view composer hook matching logical template names
+// (including string and database root templates by their Name() and included views).
+func WithComposer(pattern string, hook goblade.ViewHook) Option {
+	return func(s *settings) { s.composers = append(s.composers, viewHook{pattern, hook}) }
 }
 
 // WithShared supplies PHP-style view factory shared data. Keep nested values immutable.
@@ -71,13 +94,12 @@ type StringBlade struct {
 }
 
 type trustedProgram struct {
-	engine  atomic.Pointer[goblade.Engine]
-	mu      sync.Mutex
-	ready   bool
-	pending chan struct{}
+	engine   atomic.Pointer[goblade.Engine]
+	rootView atomic.Value
+	mu       sync.Mutex
+	ready    bool
+	pending  chan struct{}
 }
-
-type compileReleaseKey struct{}
 
 // New constructs a trusted renderer, the equivalent of PHP's string view factory.
 func New(opts ...Option) (*StringBlade, error) {
@@ -150,8 +172,15 @@ func stringIdentity(t Template) identity {
 }
 
 // ForgetDB drops a database program by its original model identity.
+// Entries rendered with WithCacheKey use a distinct keyed identity and can be
+// dropped via ForgetDBKey, Clear, eviction, or replacement.
 func (b *StringBlade) ForgetDB(table, field, id string) bool {
 	return b.cache.forget(cacheID("db", table, field, id))
+}
+
+// ForgetDBKey drops a database program rendered with WithCacheKey(key).
+func (b *StringBlade) ForgetDBKey(key, table, field, id string) bool {
+	return b.cache.forget(cacheID("db-option", key, table, field, id))
 }
 
 // RenderStr renders a trusted source with PHP's default string cache options.
@@ -242,9 +271,9 @@ func (b *StringBlade) renderDB(model DBTemplate, field string, data map[string]a
 
 func (b *StringBlade) render(plan renderPlan, data map[string]any, r renderOptions) (string, error) {
 	var out string
-	err := b.execute(plan, data, r, func(engine *goblade.Engine, bindings map[string]any, options []goblade.RenderOption) error {
+	err := b.execute(plan, data, r, func(engine *goblade.Engine, rootView string, bindings map[string]any, options []goblade.RenderOption) error {
 		var err error
-		out, err = engine.Render(plan.name, bindings, options...)
+		out, err = engine.Render(rootView, bindings, options...)
 		return err
 	})
 	return out, classify(err, plan.key, plan.ref)
@@ -258,16 +287,16 @@ func (b *StringBlade) RenderSections(source string, data map[string]any, opts ..
 		return nil, err
 	}
 	var sections map[string]string
-	err = b.execute(plan, data, r, func(engine *goblade.Engine, bindings map[string]any, options []goblade.RenderOption) error {
+	err = b.execute(plan, data, r, func(engine *goblade.Engine, rootView string, bindings map[string]any, options []goblade.RenderOption) error {
 		var err error
-		sections, err = engine.RenderSections(plan.name, bindings, options...)
+		sections, err = engine.RenderSections(rootView, bindings, options...)
 		return err
 	})
 	return sections, classify(err, plan.key, plan.ref)
 }
 
 func (b *StringBlade) execute(plan renderPlan, data map[string]any, r renderOptions,
-	run func(*goblade.Engine, map[string]any, []goblade.RenderOption) error,
+	run func(*goblade.Engine, string, map[string]any, []goblade.RenderOption) error,
 ) error {
 	if err := r.ctx.Err(); err != nil {
 		return err
@@ -309,58 +338,96 @@ func (b *StringBlade) execute(plan renderPlan, data map[string]any, r renderOpti
 	item := b.cache.get(plan.id, cacheID(plan.source), len(plan.source)+64, now,
 		r.bypass || plan.uncached, fresh, func() *trustedProgram { return &trustedProgram{} })
 	ctx := r.ctx
+	release := func(bool) {}
 	if len(b.s.blade) == 0 {
-		// With the standard pipeline the first creator is reached before any
-		// user callback. Custom precompilers can recursively render, so their
-		// cold parses rely on goblade's concurrent publication instead.
-		compileCtx, release, err := item.value.enter(ctx)
+		// Serialize cold compilation without installing a budgeted creator hook.
+		// Custom precompilers can recursively render, so their cold parses rely
+		// on goblade's concurrent publication instead.
+		var err error
+		release, err = item.value.enter(ctx)
 		if err != nil {
 			return err
 		}
 		defer release(false)
-		ctx = compileCtx
 	}
 	engine := item.value.engine.Load()
+	var rootView string
 	if engine == nil {
-		built := b.program(plan.name, plan.source)
-		item.value.engine.CompareAndSwap(nil, built)
+		built, viewName := b.program(plan.name, plan.source)
+		item.value.mu.Lock()
+		if item.value.engine.Load() == nil {
+			item.value.rootView.Store(viewName)
+			item.value.engine.Store(built)
+		}
 		engine = item.value.engine.Load()
+		rootView, _ = item.value.rootView.Load().(string)
+		item.value.mu.Unlock()
+	} else {
+		rootView, _ = item.value.rootView.Load().(string)
 	}
 	options := append(r.blade, goblade.WithContext(ctx))
-	err := run(engine, bindings, options)
+	err := run(engine, rootView, bindings, options)
+	compiled := err == nil || (!errors.Is(err, goblade.ErrSyntax) && !errors.Is(err, goblade.ErrType))
+	release(compiled)
 	if err == nil && plan.touch {
 		b.cache.touch(item, now)
 	}
 	return err
 }
 
-func (b *StringBlade) program(name, source string) *goblade.Engine {
-	opts := []goblade.Option{goblade.WithCreator(name, func(ctx goblade.ViewContext) (map[string]any, error) {
-		if release, ok := ctx.Context.Value(compileReleaseKey{}).(func(bool)); ok {
-			release(true)
+func randomRootNamespace() string {
+	var raw [16]byte
+	_, _ = rand.Read(raw[:])
+	return "sbroot" + hex.EncodeToString(raw[:])
+}
+
+func matchesViewPattern(pattern, name string) bool {
+	if pattern == name || pattern == "*" {
+		return true
+	}
+	ok, _ := path.Match(pattern, name)
+	return ok
+}
+
+func (b *StringBlade) program(name, source string) (*goblade.Engine, string) {
+	rootView := randomRootNamespace() + "::" + name
+	var opts []goblade.Option
+	for _, h := range b.s.creators {
+		opts = append(opts, goblade.WithCreator(h.pattern, h.fn))
+		if h.pattern != "*" && matchesViewPattern(h.pattern, name) {
+			opts = append(opts, goblade.WithCreator(rootView, h.fn))
 		}
-		return nil, nil
-	})}
+	}
+	for _, h := range b.s.composers {
+		opts = append(opts, goblade.WithComposer(h.pattern, h.fn))
+		if h.pattern != "*" && matchesViewPattern(h.pattern, name) {
+			opts = append(opts, goblade.WithComposer(rootView, h.fn))
+		}
+	}
 	opts = append(opts, b.s.blade...)
 	opts = append(opts, b.s.limits.bladeOptions()...)
-	opts = append(opts, goblade.WithLoader(boundedLoader{limit: b.s.limits.IncludedViewBytes, loader: b.s.loader}),
-		goblade.WithPrependedLoader(goblade.MemoryLoader(map[string]string{name: strings.Clone(source)})),
+	opts = append(opts,
+		goblade.WithLoader(rootLoader{
+			rootView: rootView,
+			source:   strings.Clone(source),
+			app:      boundedLoader{limit: b.s.limits.IncludedViewBytes, loader: b.s.loader},
+		}),
 		goblade.WithCache(8), goblade.WithStrictMissingKeys(b.s.strict),
 		goblade.WithPrecompilerContext(func(src goblade.Source, _ goblade.PrecompilerContext) (string, error) {
-			if src.Name == name {
+			if src.Name == rootView {
 				b.compiles.Add(1)
 			}
 			return src.Text, nil
 		}))
-	return goblade.New(opts...)
+	return goblade.New(opts...), rootView
 }
 
-func (p *trustedProgram) enter(ctx context.Context) (context.Context, func(bool), error) {
+func (p *trustedProgram) enter(ctx context.Context) (func(bool), error) {
 	for {
 		p.mu.Lock()
 		if p.ready {
 			p.mu.Unlock()
-			return ctx, func(bool) {}, nil
+			return func(bool) {}, nil
 		}
 		if wait := p.pending; wait != nil {
 			p.mu.Unlock()
@@ -368,7 +435,7 @@ func (p *trustedProgram) enter(ctx context.Context) (context.Context, func(bool)
 			case <-wait:
 				continue
 			case <-ctx.Done():
-				return ctx, nil, ctx.Err()
+				return nil, ctx.Err()
 			}
 		}
 		wait := make(chan struct{})
@@ -384,6 +451,6 @@ func (p *trustedProgram) enter(ctx context.Context) (context.Context, func(bool)
 				p.mu.Unlock()
 			})
 		}
-		return context.WithValue(ctx, compileReleaseKey{}, done), done, nil
+		return done, nil
 	}
 }

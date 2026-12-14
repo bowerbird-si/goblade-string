@@ -506,8 +506,9 @@ tests = ["testdata/cases/db.json#db.config.default-field-default", "testdata/cas
 [[ability]]
 id = "db.config.model-property"
 upstream = "flynsarmy/db-blade-compiler: model_property, written on the model at render"
-status = "covered"
+status = "diverged"
 core = false
+reason = "Go models are not mutated at render time; implement DBFieldSelector or pass WithField to select a field."
 tests = ["testdata/cases/db.json#db.config.model-property", "engine_test.go::TestDatabaseRendering"]
 
 [[ability]]
@@ -678,7 +679,7 @@ id = "string.view.null-template"
 upstream = "wpb/string-blade-compiler: view(['template' => null]) renders, with a name of its own"
 status = "diverged"
 core = false
-reason = "A template here is a string. `StringTemplate::new(\"\")` is the empty template; there is no null source."
+reason = "A template here is a string. `NewTemplate(\"\")` is the empty template; there is no null source."
 tests = ["testdata/cases/string.json#string.view.null-template"]
 
 [[ability]]

@@ -26,6 +26,7 @@ type phpFailure struct{ Class, Message string }
 
 type phpFixture struct {
 	Out          *string
+	Exit         *int
 	Error        *phpFailure
 	First        *string
 	Key, Name    *string
@@ -147,6 +148,7 @@ func checkFixture(t *testing.T, c conformanceCase, f phpFixture, group string) {
 		}
 	}
 	var bladeOpts []goblade.Option
+	var engineExtraOpts []Option
 	switch c.ID {
 	case "db.compiler-copied-directive", "string.custom-directives", "string.config.autoload-directives-enabled":
 		bladeOpts = append(bladeOpts, goblade.WithDirectiveFunc("oracleUpper", directiveUpper))
@@ -158,8 +160,9 @@ func checkFixture(t *testing.T, c conformanceCase, f phpFixture, group string) {
 		}))
 	case "string.composers":
 		name := NewTemplate(fixtureSource(c)).Name()
-		bladeOpts = append(bladeOpts, goblade.WithCreator(name, func(ctx goblade.ViewContext) (map[string]any, error) { return object(c.Setup["creator"]), nil }),
-			goblade.WithComposer(name, func(ctx goblade.ViewContext) (map[string]any, error) { return object(c.Setup["composer"]), nil }))
+		engineExtraOpts = append(engineExtraOpts,
+			WithCreator(name, func(ctx goblade.ViewContext) (map[string]any, error) { return object(c.Setup["creator"]), nil }),
+			WithComposer(name, func(ctx goblade.ViewContext) (map[string]any, error) { return object(c.Setup["composer"]), nil }))
 	case "blade.helpers-translation":
 		translator, err := translate.New("en", "en", translate.MemoryLoader{"en/oracle.json": map[string]any{"welcome": "Welcome"}})
 		if err != nil {
@@ -167,11 +170,24 @@ func checkFixture(t *testing.T, c conformanceCase, f phpFixture, group string) {
 		}
 		bladeOpts = append(bladeOpts, goblade.WithTranslator(translator))
 	}
+	if envMap := object(c.Setup["env"]); envMap != nil {
+		if raw := textValue(envMap, "STRING_BLADE_CACHE_TIMEOUT"); raw != "" {
+			n, err := strconv.Atoi(raw)
+			if err != nil {
+				t.Fatal(err)
+			}
+			engineExtraOpts = append(engineExtraOpts, WithDefaultTTL(time.Duration(n)*time.Second))
+		}
+	}
 	defaultField := textValue(c.Options, "model_default_field")
 	dbCache, _ := c.Options["cache"].(bool)
-	b, err := New(WithLoader(goblade.MemoryLoader(loaderViews)), WithClock(func() time.Time { return now }),
+	engineOpts := []Option{
+		WithLoader(goblade.MemoryLoader(loaderViews)), WithClock(func() time.Time { return now }),
 		WithStrictMissingKeys(true), WithShared(object(c.Setup["shared"])),
-		WithDBOptions(DBOptions{DefaultField: defaultField, Cache: dbCache}), WithBladeOptions(bladeOpts...))
+		WithDBOptions(DBOptions{DefaultField: defaultField, Cache: dbCache}), WithBladeOptions(bladeOpts...),
+	}
+	engineOpts = append(engineOpts, engineExtraOpts...)
+	b, err := New(engineOpts...)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -204,31 +220,31 @@ func checkFixture(t *testing.T, c conformanceCase, f phpFixture, group string) {
 		}
 		data["fragment"] = goblade.TrustedHTML(fragment)
 	}
-	if n, ok := c.Setup["secondsTemplateCacheExpires"].(float64); ok {
-		tpl = tpl.WithTTL(time.Duration(n) * time.Second)
+	switch raw := c.Setup["secondsTemplateCacheExpires"].(type) {
+	case float64:
+		tpl = tpl.WithTTL(time.Duration(raw) * time.Second)
+	case string:
+		if n, err := strconv.Atoi(raw); err == nil {
+			tpl = tpl.WithTTL(time.Duration(n) * time.Second)
+		}
+	}
+	switch c.ID {
+	case "string.config.cache-timeout-null", "string.compiler.is-expired-compiler-default":
+		tpl = tpl.WithTTL(0)
 	}
 	if f.EffectiveTTL != nil {
+		effective := b.DefaultTTL()
+		if tpl.TTL != nil {
+			effective = *tpl.TTL
+		}
 		switch v := f.EffectiveTTL.(type) {
 		case float64:
-			switch c.ID {
-			case "string.config.cache-timeout-null", "string.compiler.is-expired-compiler-default":
-				tpl = tpl.WithTTL(0)
-			}
-			effective := b.DefaultTTL()
-			if tpl.TTL != nil {
-				effective = *tpl.TTL
-			}
 			if time.Duration(v)*time.Second != effective {
 				t.Fatalf("effective TTL %v, PHP %v", effective, v)
 			}
 		case string:
-			n, err := strconv.Atoi(v)
-			if err != nil {
-				t.Fatal(err)
-			}
-			tpl = tpl.WithTTL(time.Duration(n) * time.Second)
-			if strconv.Itoa(int(*tpl.TTL/time.Second)) != v {
-				t.Fatal("TTL differs")
+			if strconv.Itoa(int(effective/time.Second)) != v {
+				t.Fatalf("effective TTL %v, PHP %q", effective, v)
 			}
 		}
 	}
@@ -237,9 +253,11 @@ func checkFixture(t *testing.T, c conformanceCase, f phpFixture, group string) {
 	var field string
 	if group == "db" {
 		model = readFixtureModel(t, c)
-		field = textValue(c.Options, "field")
+		explicitField := textValue(c.Options, "field")
+		contentField := textValue(c.Options, "content_field")
+		field = explicitField
 		if field == "" {
-			field = textValue(c.Options, "content_field")
+			field = contentField
 		}
 		if field == "" {
 			field = b.DBOptions().DefaultField
@@ -247,10 +265,20 @@ func checkFixture(t *testing.T, c conformanceCase, f phpFixture, group string) {
 		if _, ok := model.Field(field); ok {
 			model.fields[field] = source
 		}
-		render = func() (string, error) { return b.RenderDBField(model, field, data, opts...) }
+		switch {
+		case explicitField != "":
+			render = func() (string, error) { return b.RenderDB(model, data, append(opts, WithField(explicitField))...) }
+		case contentField != "":
+			render = func() (string, error) { return b.RenderDBField(model, contentField, data, opts...) }
+		default:
+			render = func() (string, error) { return b.RenderDB(model, data, opts...) }
+		}
 		if f.Key != nil {
 			want := *f.Key
 			if c.ID == "db.cache.key-punctuation" {
+				if *f.Key != "752dd5e8d709753bcddde248e4a2b84f" {
+					t.Fatalf("PHP punctuation key changed: got %s", *f.Key)
+				}
 				want = "9bf8129a94dd8be558d34d860669d3f8"
 			}
 			if got := DBCacheKey(model.table, field, model.id); got != want {
@@ -350,13 +378,34 @@ type expectedDivergence struct {
 	kind    error
 	message string
 	php     *phpFailure
+	phpOut  *string
+	phpExit *int
 }
 
 func compareFixture(t *testing.T, id, out string, err error, f phpFixture) {
 	t.Helper()
 	if d, ok := divergences[id]; ok {
-		if d.php != nil && (f.Error == nil || *f.Error != *d.php) {
-			t.Fatalf("PHP error = %#v, want %#v", f.Error, d.php)
+		if d.php != nil {
+			if f.Error == nil || *f.Error != *d.php {
+				t.Fatalf("PHP error = %#v, want %#v", f.Error, d.php)
+			}
+		} else {
+			if f.Error != nil {
+				t.Fatalf("unexpected PHP error = %#v", f.Error)
+			}
+			if d.phpOut == nil {
+				t.Fatalf("divergence %s must pin php or phpOut", id)
+			}
+			if f.Out == nil || *f.Out != *d.phpOut {
+				t.Fatalf("PHP out = %v, want %q", f.Out, *d.phpOut)
+			}
+			if d.phpExit != nil {
+				if f.Exit == nil || *f.Exit != *d.phpExit {
+					t.Fatalf("PHP exit = %v, want %d", f.Exit, *d.phpExit)
+				}
+			} else if f.Exit != nil {
+				t.Fatalf("unexpected PHP exit = %d", *f.Exit)
+			}
 		}
 		if d.kind != nil {
 			var bladeErr *goblade.Error

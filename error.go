@@ -10,6 +10,7 @@ import (
 
 var (
 	errIncludedViewBytes = errors.New("included view source exceeds its byte limit")
+	errLoaderFailed      = errors.New("view load failed")
 	// ErrCompile matches invalid Blade syntax.
 	ErrCompile = errors.New("stringblade: compile")
 	// ErrLoad matches a failed view load.
@@ -97,7 +98,7 @@ func classify(err error, key, ref string) error {
 		out.Kind = ErrPolicy
 	case errors.Is(err, goblade.ErrSyntax), errors.Is(err, goblade.ErrType):
 		out.Kind = ErrCompile
-	case errors.Is(err, goblade.ErrMissingView):
+	case errors.Is(err, errLoaderFailed), errors.Is(err, goblade.ErrMissingView):
 		out.Kind = ErrLoad
 	}
 	return out

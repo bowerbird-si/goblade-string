@@ -108,3 +108,20 @@ func FuzzRestrictedBlade(f *testing.F) {
 		}
 	})
 }
+
+func TestRestrictedTypedNilModels(t *testing.T) {
+	b, err := NewRestricted()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var nilModel *fixtureModel
+	var nilSelector *selectableModel
+	for _, m := range []DBTemplate{nil, nilModel, nilSelector} {
+		if _, err := b.RenderDB(m, nil); !errors.Is(err, ErrMissingField) {
+			t.Fatalf("RenderDB(%T) = %v, want ErrMissingField", m, err)
+		}
+		if _, err := b.RenderDBField(m, "content", nil); !errors.Is(err, ErrMissingField) {
+			t.Fatalf("RenderDBField(%T) = %v, want ErrMissingField", m, err)
+		}
+	}
+}

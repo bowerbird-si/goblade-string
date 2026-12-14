@@ -36,8 +36,9 @@ additional memory.
 
 Use `Stats()` to inspect activity, `Clear()` to drop all entries,
 `Forget(key)` for explicit string keys, `ForgetTemplate(template)` for a
-specific template, and `ForgetDB(table, field, id)` for ordinary model keys.
-Eviction is least recently used.
+specific template, `ForgetDB(table, field, id)` for ordinary model keys, and
+`ForgetDBKey(key, table, field, id)` for database entries rendered with
+`WithCacheKey`. Eviction is least recently used.
 
 Concurrent first renders on the standard trusted pipeline share root
 compilation. Custom goblade options permit concurrent cold parses so application
@@ -47,3 +48,5 @@ goblade.
 Restricted rendering caches up to eight entries by exact source and optional
 scope, for example a tenant ID. Use `WithScope` or `RenderScoped` to select
 that scope. Restricted reuse ignores template TTL and model timestamps.
+`RestrictedBlade.Stats().Compiles` remains zero because goblade manages
+restricted compilation internally.

@@ -3,6 +3,7 @@ package stringblade
 import (
 	"crypto/md5" // PHP display key compatibility.
 	"encoding/hex"
+	"reflect"
 )
 
 const defaultField = "content"
@@ -21,13 +22,28 @@ type DBFieldSelector interface {
 	DefaultTemplateField() string
 }
 
+func isNilModel(model DBTemplate) bool {
+	if model == nil {
+		return true
+	}
+	v := reflect.ValueOf(model)
+	switch v.Kind() {
+	case reflect.Pointer, reflect.Interface, reflect.Map, reflect.Slice, reflect.Chan, reflect.Func:
+		return v.IsNil()
+	default:
+		return false
+	}
+}
+
 func selectField(model DBTemplate, configured string, override *string) string {
 	if override != nil {
 		return *override
 	}
-	if selector, ok := model.(DBFieldSelector); ok {
-		if field := selector.DefaultTemplateField(); field != "" {
-			return field
+	if !isNilModel(model) {
+		if selector, ok := model.(DBFieldSelector); ok {
+			if field := selector.DefaultTemplateField(); field != "" {
+				return field
+			}
 		}
 	}
 	return configured
@@ -65,7 +81,7 @@ func DBCacheKey(table, field, id string) string {
 }
 
 func modelSource(model DBTemplate, field string) (string, error) {
-	if model != nil {
+	if !isNilModel(model) {
 		if source, ok := model.Field(field); ok {
 			return source, nil
 		}

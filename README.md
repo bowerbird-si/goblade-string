@@ -44,7 +44,7 @@ Follows [wpb/string-blade-compiler](https://github.com/TerrePorter/StringBladeCo
 
 | Parity level | Abilities | Covered | Diverged | Planned | PHP fixtures | Last verified |
 | --- | --- | --- | --- | --- | --- | --- |
-| full | 100 | 40 | 60 | 0 | 165 | 2026-12-14 |
+| full | 100 | 39 | 61 | 0 | 165 | 2026-12-14 |
 
 Every ability is listed in [`parity.toml`](https://github.com/bowerbird-si/goblade-string/blob/main/parity.toml), with the tests that cover it or the reason it differs.
 <!-- /kit:parity -->
@@ -70,7 +70,7 @@ See [Getting started](docs/getting-started.md), [Laravel](docs/laravel.md) and [
 <!-- /kit:compatibility -->
 
 <!-- kit:counts -->
-17 tests · 165 PHP fixtures · 2 fuzz targets (counted by `kit readme`)
+19 tests · 165 PHP fixtures · 2 fuzz targets (counted by `kit readme`)
 <!-- /kit:counts -->
 
 <!-- kit:related -->
